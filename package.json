@@ -13,6 +13,7 @@
         "build:icons": "electron-icon-builder --flatten --input=./src/renderer/assets/icons/icon.png --output=./build",
         "build": "yarn run build:icons && yarn run build:app",
         "deploy": "yarn run build --publish always",
+        "test": "bun test test/unit",
         "_preinstall": "node .electron-nuxt/check-engines.js",
         "_postinstall": "electron-builder install-app-deps"
     },

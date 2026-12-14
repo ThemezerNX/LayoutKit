@@ -6,7 +6,8 @@
 
         <p class="mt-0 mb-20">
             Copy the <i>MicroSD:/themes/systemData</i> folder<br>
-            to your computer. Select the <i>ver.cfg</i> file here:
+            to your computer. Select the <i>ver.cfg</i> file here<br>
+            (NXThemes Installer puts it in <i>systemData/extracted</i>):
         </p>
 
         <form class="form">
@@ -85,7 +86,7 @@ export default {
             if (newValue?.length > 0) {
                 fs.readFile(newValue, "utf8", (err, contents) => {
                     if (err) return console.error(err);
-                    const parts = contents.split(".");
+                    const parts = contents.trim().split(".");
                     this.form.major = parts[0];
                     this.form.minor = parts[1];
                     this.form.patch = parts[2];

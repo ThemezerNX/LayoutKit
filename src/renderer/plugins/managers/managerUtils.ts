@@ -1,6 +1,6 @@
 import * as fs from "fs";
 import * as path from "path";
-import {toTitleId} from "@themezernx/target-parser/dist";
+import {isTarget, toTitleId} from "@themezernx/target-parser/dist";
 
 const PROJECTS_DIR = "projects";
 const FIRMWARES_DIR = "firmwares";
@@ -25,6 +25,30 @@ const getFiles = source =>
     fs.readdirSync(source, {withFileTypes: true})
         .map(d => d.name);
 
+// Maps each target .szs filename to its full path. Firmware folders are either flat (all .szs files at the top)
+// or an NXThemes Installer dump (qlaunch/lyt/*.szs, playerselect/lyt/Psl.szs, mypage/lyt/MyPage.szs).
+// Breadth-first, so on a duplicate name the shallowest file wins (a flat .szs beats a nested one).
+const findFirmwareFiles = (source: string): Record<string, string> => {
+    const found: Record<string, string> = {};
+    let queue = [source];
+    while (queue.length > 0) {
+        const next: string[] = [];
+        for (const dir of queue) {
+            const entries = fs.readdirSync(dir, {withFileTypes: true})
+                .sort((a, b) => a.name.localeCompare(b.name));
+            for (const d of entries) {
+                const fullPath = path.join(dir, d.name);
+                if (d.isDirectory()) next.push(fullPath);
+                else if (d.isFile() && path.extname(d.name).toLowerCase() === ".szs" && isTarget(d.name) && !found[d.name]) {
+                    found[d.name] = fullPath;
+                }
+            }
+        }
+        queue = next;
+    }
+    return found;
+};
+
 const getFtpDestination = source => {
     const filename = path.basename(source);
     const titleId = toTitleId(filename);
@@ -46,5 +70,6 @@ export {
     LAYOUTEDITOR_EXE,
     getDirectories,
     getFiles,
+    findFirmwareFiles,
     getFtpDestination,
 };

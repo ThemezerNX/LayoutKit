@@ -1,6 +1,7 @@
 import * as fs from "fs";
 import * as path from "path";
 import {
+    findFirmwareFiles,
     FIRMWARES_DIR,
     getFiles,
     LAYOUTEDITOR_DIR,
@@ -289,7 +290,8 @@ export default (context: any, inject: any) => {
                     const userDataPath = await context.$ipcService.fs.getUserDataPath();
                     const layoutinjectorPath = path.join(userDataPath, TOOLS_DIR, THEMEINJECTOR_DIR, THEMEINJECTOR_EXE);
 
-                    const stockPath = path.join(userDataPath, FIRMWARES_DIR, context.store.state.activeProject.firmware, fileName);
+                    const firmwarePath = path.join(userDataPath, FIRMWARES_DIR, context.store.state.activeProject.firmware);
+                    const stockPath = findFirmwareFiles(firmwarePath)[fileName] || path.join(firmwarePath, fileName);
                     const filePath = path.join(userDataPath, PROJECTS_DIR, projectId, fileName);
                     const newFileName = `${context.store.state.activeProject.name} (${toNice(fileName)})`;
                     // Unpack the szs next to the original file

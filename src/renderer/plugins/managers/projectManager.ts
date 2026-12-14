@@ -5,7 +5,7 @@ import {ncp} from "ncp";
 import {shell} from "electron";
 import * as mkdirp from "mkdirp";
 import editJsonFile from "edit-json-file";
-import {FIRMWARES_DIR, getDirectories, getFiles, PROJECTS_DIR} from "./managerUtils";
+import {findFirmwareFiles, FIRMWARES_DIR, getDirectories, getFiles, PROJECTS_DIR} from "./managerUtils";
 import {isTarget} from "@themezernx/target-parser/dist";
 import log from "electron-log";
 
@@ -16,6 +16,16 @@ const INVALID_ID_CHARS_REGEX = /[\\~#*{}\/:<>?|"\s]/gm;
 
 const nameToId = (name) =>
     name.replace(INVALID_ID_CHARS_REGEX, "_") + "-" + new Date().getTime();
+
+// Projects are always flat, even when the firmware is a nested NXThemes Installer dump
+const copyFirmwareFiles = (firmwarePath: string, projectPath: string, files: Array<string>) => {
+    const firmwareFiles = findFirmwareFiles(firmwarePath);
+    mkdirp.sync(projectPath);
+    for (const file of files) {
+        if (!firmwareFiles[file]) throw new Error(`${file} was not found in firmware folder ${firmwarePath}`);
+        fs.copyFileSync(firmwareFiles[file], path.join(projectPath, file));
+    }
+};
 
 export default (context: any, inject: any) => {
     const updateDetails = (projectId: string, key: string, value: string) => {
@@ -119,13 +129,12 @@ export default (context: any, inject: any) => {
                         const firmwarePath = path.join(userDataPath, FIRMWARES_DIR, firmware);
                         const projectPath = path.join(userDataPath, PROJECTS_DIR, projectId);
 
-                        ncp(firmwarePath, projectPath, {
-                            filter: (path) =>
-                                fs.lstatSync(path).isDirectory() ||
-                                files.some((f) => path.endsWith(f)),
-                        }, () => {
-                            resolve(null);
-                        });
+                        try {
+                            copyFirmwareFiles(firmwarePath, projectPath, files);
+                        } catch (e) {
+                            context.$popup.error(e);
+                        }
+                        resolve(null);
                     });
                 });
             } else return;
@@ -168,31 +177,26 @@ export default (context: any, inject: any) => {
                     const firmwarePath = path.join(userDataPath, FIRMWARES_DIR, firmware);
                     const projectPath = path.join(userDataPath, PROJECTS_DIR, id);
 
-                    ncp(firmwarePath, projectPath, {
-                        filter: (path) =>
-                            fs.lstatSync(path).isDirectory() ||
-                            selectedFirmwareFiles.some((f) => path.endsWith(f)),
-                    }, () => {
-                        try {
-                            const detailsFile = editJsonFile(path.join(projectPath, DETAILS_FILE));
-                            detailsFile.set("name", name);
-                            detailsFile.set("firmware", firmware);
-                            detailsFile.set("lastInstall", null);
-                            detailsFile.save();
-                            context.store.commit("ACTIVE_PROJECT", {
-                                id: id,
-                                ...detailsFile.get(),
-                            });
+                    try {
+                        copyFirmwareFiles(firmwarePath, projectPath, selectedFirmwareFiles);
+                        const detailsFile = editJsonFile(path.join(projectPath, DETAILS_FILE));
+                        detailsFile.set("name", name);
+                        detailsFile.set("firmware", firmware);
+                        detailsFile.set("lastInstall", null);
+                        detailsFile.save();
+                        context.store.commit("ACTIVE_PROJECT", {
+                            id: id,
+                            ...detailsFile.get(),
+                        });
 
-                            // TODO unpack szs files
+                        // TODO unpack szs files
 
-                            this.refresh();
-                            resolve(null);
-                        } catch (e) {
-                            context.$popup.error(e);
-                            resolve(null);
-                        }
-                    });
+                        this.refresh();
+                        resolve(null);
+                    } catch (e) {
+                        context.$popup.error(e);
+                        resolve(null);
+                    }
                 });
             });
         },

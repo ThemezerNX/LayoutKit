@@ -4,8 +4,7 @@ import * as mkdirp from "mkdirp";
 import temp from "temp";
 import {ncp} from "ncp";
 import {shell} from "electron";
-import {FIRMWARES_DIR, getDirectories, getFiles, VERSION_CFG} from "./managerUtils";
-import {isTarget} from "@themezernx/target-parser/dist";
+import {findFirmwareFiles, FIRMWARES_DIR, getDirectories, VERSION_CFG} from "./managerUtils";
 import log from "electron-log";
 
 const firmwareLog = log.scope("firmwareManager");
@@ -37,17 +36,16 @@ export default (context: any, inject: any) => {
             return new Promise((resolve) => {
                 context.$ipcService.fs.getUserDataPath().then((userDataPath) => {
                     const firmwarePath = path.join(userDataPath, FIRMWARES_DIR, version);
-                    const files = getFiles(firmwarePath);
-                    const usableFiles = files.filter((f) => isTarget(f));
-                    resolve(usableFiles);
+                    resolve(Object.keys(findFirmwareFiles(firmwarePath)));
                 });
             });
         },
         import(directory) {
             return new Promise((resolve) => {
                 context.$ipcService.fs.getUserDataPath().then((userDataPath) => {
-                    fs.readFile(path.join(directory, VERSION_CFG), "utf8", (err, versionString) => {
+                    fs.readFile(path.join(directory, VERSION_CFG), "utf8", (err, contents) => {
                         if (err) return firmwareLog.error("[firmwareManager]", err);
+                        const versionString = contents.trim();
 
                         const newDirectory = path.join(userDataPath, FIRMWARES_DIR, versionString);
                         ncp(directory, newDirectory, () => {
@@ -89,22 +87,10 @@ export default (context: any, inject: any) => {
             const userDataPath = await context.$ipcService.fs.getUserDataPath();
             const firmwarePath = path.join(userDataPath, FIRMWARES_DIR, version);
             const dirPath = temp.mkdirSync("layoutkit");
-            return new Promise((resolve) => {
-                ncp(firmwarePath, dirPath, {
-                    filter: (filePath) =>
-                        fs.lstatSync(filePath).isDirectory() ||
-                        isTarget(path.basename(filePath)),
-                }, () => {
-                    for (const file of getFiles(dirPath)) {
-                        const filePath = path.join(dirPath, file);
-                        const fileName = path.basename(filePath);
-                        // This will match the first occurrence. In the case the dir has a same name, this will fail.
-                        // Very unlikely!
-                        fs.renameSync(filePath, filePath.replace(fileName, `${version}-${fileName}`));
-                    }
-                    context.$toolManager.editor.openFolder(dirPath).then(resolve);
-                });
-            });
+            for (const [fileName, filePath] of Object.entries(findFirmwareFiles(firmwarePath))) {
+                fs.copyFileSync(filePath, path.join(dirPath, `${version}-${fileName}`));
+            }
+            return context.$toolManager.editor.openFolder(dirPath);
         },
     };
 
