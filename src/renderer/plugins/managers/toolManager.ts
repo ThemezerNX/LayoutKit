@@ -291,11 +291,11 @@ export default (context: any, inject: any) => {
                     const layoutinjectorPath = path.join(userDataPath, TOOLS_DIR, THEMEINJECTOR_DIR, THEMEINJECTOR_EXE);
 
                     const firmwarePath = path.join(userDataPath, FIRMWARES_DIR, context.store.state.activeProject.firmware);
-                    const stockPath = findFirmwareFiles(firmwarePath)[fileName] || path.join(firmwarePath, fileName);
                     const filePath = path.join(userDataPath, PROJECTS_DIR, projectId, fileName);
                     const newFileName = `${context.store.state.activeProject.name} (${toNice(fileName)})`;
                     // Unpack the szs next to the original file
                     try {
+                        const stockPath = findFirmwareFiles(firmwarePath)[fileName] || path.join(firmwarePath, fileName);
                         const savePath = await context.$ipcService.fs.selectSaveLocation("Select save location for layout", newFileName + ".json", "Layout JSON", "json");
                         if (savePath?.length > 0) {
                             execFile(layoutinjectorPath, ["diff", stockPath, filePath, savePath], (_err, stdout, stderr) => {
