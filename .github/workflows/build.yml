@@ -1,0 +1,90 @@
+# Builds LayoutKit on every push and pull request, and publishes a release for every vX.Y.Z tag.
+# The release carries setup-<version>.exe, its .blockmap and latest.yml: electron-updater reads latest.yml from the
+# latest release to find updates, so all three must be attached.
+
+name: Build
+
+on:
+  push:
+    branches: ["**"]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Unit tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .node-version
+          cache: yarn
+      # the tests only need the JS packages: no node-sass or Electron binaries
+      - name: Install packages
+        run: yarn install --frozen-lockfile --ignore-scripts
+      - uses: oven-sh/setup-bun@v2
+      - name: Run the tests
+        run: bun test test/unit
+
+  build:
+    name: Windows installer
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      # Node 14 (.node-version): node-sass 4.14.1 has no prebuilt binary for newer versions
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .node-version
+          cache: yarn
+
+      - name: Check the tag matches the version
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        run: test "${GITHUB_REF_NAME#v}" = "$(node -p "require('./package.json').version")"
+
+      - name: Install packages
+        run: yarn install --frozen-lockfile
+
+      - name: Install electron-icon-builder
+        run: npm install -g electron-icon-builder@2.0.1
+
+      # never publish from electron-builder: the release job attaches the files, and latest.yml is still written
+      - name: Build
+        run: yarn build --publish never
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: layoutkit-${{ github.sha }}
+          if-no-files-found: error
+          path: |
+            build/setup-*.exe
+            build/setup-*.exe.blockmap
+            build/latest.yml
+
+  release:
+    name: Release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [test, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: layoutkit-${{ github.sha }}
+      - uses: softprops/action-gh-release@v3
+        with:
+          files: |
+            setup-*.exe
+            setup-*.exe.blockmap
+            latest.yml
+          fail_on_unmatched_files: true
+          generate_release_notes: true
+          # v0.1.0-beta.1 and the like: electron-updater skips pre-releases
+          prerelease: ${{ contains(github.ref_name, '-') }}

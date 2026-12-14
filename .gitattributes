@@ -25,3 +25,4 @@
 .editorconfig text
 .gitattributes text
 .gitignore text
+*.exe binary

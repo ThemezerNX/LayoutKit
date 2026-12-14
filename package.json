@@ -1,6 +1,6 @@
 {
     "name": "layoutkit",
-    "version": "0.0.13",
+    "version": "0.0.14",
     "description": "A tool that makes it easier to create Nintendo Switch layouts.",
     "main": "./dist/main/index.js",
     "repository": {
